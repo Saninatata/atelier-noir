@@ -52,38 +52,59 @@ function Header() {
 function Hero() {
   const sectionRef = useRef(null);
   const videoRef = useRef(null);
-  const [videoReady, setVideoReady] = useState(false);
 
   useEffect(() => {
     const section = sectionRef.current;
     const video = videoRef.current;
-    if (!section || !video) return undefined;
+    if (!section) return undefined;
 
-    let trigger;
-    const onLoaded = () => {
-      setVideoReady(true);
-      trigger = ScrollTrigger.create({
-        trigger: section,
-        start: 'top top',
-        end: '+=180%',
-        pin: true,
-        scrub: 0.7,
-        onUpdate: (self) => {
-          if (video.duration && Number.isFinite(video.duration)) {
-            const nextTime = Math.min(video.duration - 0.05, self.progress * video.duration);
-            if (Math.abs(video.currentTime - nextTime) > 0.08) video.currentTime = nextTime;
-          }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) return undefined;
+
+    const ctx = gsap.context(() => {
+      const film = gsap.timeline({
+        scrollTrigger: {
+          trigger: section,
+          start: 'top top',
+          end: '+=220%',
+          pin: true,
+          scrub: 1.15,
+          anticipatePin: 1,
+          invalidateOnRefresh: true
         }
       });
-      ScrollTrigger.refresh();
-    };
 
-    video.addEventListener('loadedmetadata', onLoaded);
-    if (video.readyState >= 1) onLoaded();
+      film
+        .to('.hero-fallback', { scale: 1.2, xPercent: -3, yPercent: 1, ease: 'none', duration: 1 }, 0)
+        .to('.hero-video', { scale: 1.2, xPercent: -3, yPercent: 1, ease: 'none', duration: 1 }, 0)
+        .fromTo('.hero-copy', { y: 90, autoAlpha: 0, clipPath: 'inset(0 0 28% 0)' }, { y: 0, autoAlpha: 1, clipPath: 'inset(0 0 0% 0)', ease: 'power2.out', duration: 0.42 }, 0.08)
+        .fromTo('.hero-meta', { y: -18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, ease: 'power2.out', duration: 0.22 }, 0.16)
+        .fromTo('.hero-bottom', { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, ease: 'power2.out', duration: 0.22 }, 0.2)
+        .to('.hero-copy', { y: -70, autoAlpha: 0, ease: 'power1.in', duration: 0.22 }, 0.62)
+        .to('.hero-meta, .hero-bottom', { autoAlpha: 0, duration: 0.12 }, 0.66)
+        .to('.hero-film-wash', { autoAlpha: 1, ease: 'power1.inOut', duration: 0.3 }, 0.7);
+
+      if (video) {
+        const syncVideo = () => {
+          if (!video.duration || !Number.isFinite(video.duration)) return;
+          const progress = film.scrollTrigger?.progress ?? 0;
+          const target = Math.min(video.duration - 0.04, Math.max(0, progress * video.duration));
+          if (Math.abs(video.currentTime - target) > 0.06) video.currentTime = target;
+          video.classList.toggle('is-ready', video.readyState >= 2);
+        };
+        video.addEventListener('loadedmetadata', syncVideo);
+        video.addEventListener('seeked', syncVideo);
+        film.eventCallback('onUpdate', syncVideo);
+        if (video.readyState >= 1) syncVideo();
+      }
+    }, section);
 
     return () => {
-      video.removeEventListener('loadedmetadata', onLoaded);
-      trigger?.kill();
+      ctx.revert();
+      if (video) {
+        video.removeEventListener('loadedmetadata', () => {});
+        video.removeEventListener('seeked', () => {});
+      }
     };
   }, []);
 
@@ -92,18 +113,19 @@ function Hero() {
       <div className="hero-media">
         <video
           ref={videoRef}
-          className={videoReady ? 'hero-video is-ready' : 'hero-video'}
+          className="hero-video"
           muted
           playsInline
           preload="metadata"
           poster="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=2200&q=90"
           aria-label="Cinematic architectural interior film"
         >
-          <source src="/atelier-hero.mp4" type="video/mp4" />
+          <source src={`${import.meta.env.BASE_URL}atelier-hero.mp4`} type="video/mp4" />
         </video>
         <div className="hero-fallback" />
         <div className="hero-shade" />
       </div>
+      <div className="hero-film-wash" />
       <div className="hero-meta"><span>ARCHITECTURE / INTERIORS / OBJECTS</span><span>01 — 06</span></div>
       <div className="hero-copy">
         <p className="eyebrow">A PRACTICE IN SPACE & FORM</p>
@@ -111,6 +133,7 @@ function Hero() {
         <p className="hero-description">We explore the relationship between form, material and the human experience of space.</p>
       </div>
       <div className="hero-bottom"><span>SCROLL TO EXPLORE</span><span className="scroll-line" /><span>36° 08' 12.0&quot; N</span></div>
+      <span className="hero-frame-label">ATELIER NOIR — A STUDY IN SPACE</span>
     </section>
   );
 }
@@ -203,15 +226,38 @@ function Contact() {
 
 export default function App() {
   useEffect(() => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) return undefined;
+
     const ctx = gsap.context(() => {
       gsap.utils.toArray('.section-kicker, .display-heading, .studio-note, .project-card, .process-item').forEach((element) => {
-        gsap.from(element, {
-          y: 34,
-          opacity: 0,
-          duration: 1,
-          ease: 'power2.out',
-          scrollTrigger: { trigger: element, start: 'top 88%', once: true }
+        gsap.fromTo(element,
+          { y: 54, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 1.15, ease: 'power3.out',
+            scrollTrigger: { trigger: element, start: 'top 88%', once: true } }
+        );
+      });
+
+      gsap.utils.toArray('.studio-image img, .project-image img, .materials-image img').forEach((image) => {
+        gsap.fromTo(image,
+          { scale: 1.16, yPercent: 5 },
+          { scale: 1, yPercent: -3, ease: 'none',
+            scrollTrigger: { trigger: image, start: 'top bottom', end: 'bottom top', scrub: 1.1 } }
+        );
+      });
+
+      gsap.utils.toArray('.project-card').forEach((card) => {
+        const image = card.querySelector('.project-image');
+        if (!image) return;
+        gsap.fromTo(image, { clipPath: 'inset(8% 0 8% 0)' }, {
+          clipPath: 'inset(0% 0 0% 0)', ease: 'power2.out',
+          scrollTrigger: { trigger: card, start: 'top 82%', end: 'top 35%', scrub: 0.8 }
         });
+      });
+
+      gsap.fromTo('.materials-copy', { x: 46, autoAlpha: 0 }, {
+        x: 0, autoAlpha: 1, duration: 1.2, ease: 'power3.out',
+        scrollTrigger: { trigger: '.materials', start: 'top 68%', once: true }
       });
     });
     return () => ctx.revert();
